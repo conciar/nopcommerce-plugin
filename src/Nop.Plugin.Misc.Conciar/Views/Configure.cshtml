@@ -1,0 +1,198 @@
+@model ConfigureModel
+@{
+    Layout = "_ConfigurePlugin";
+}
+
+@if (Model.Problem == "reconnect" && Model.Account != null)
+{
+    <div class="alert alert-danger">The connection to Conciar has ended, so rentals can't be booked in this shop and products, stock and orders are not kept up to date. Connect it again.</div>
+}
+@if (Model.Problem == "subscription")
+{
+    <div class="alert alert-danger">Your Conciar subscription is not active, so rentals can't be booked in this shop. Renew it in <a href="https://my.conciar.com" target="_blank" rel="noopener">my.conciar.com</a>.</div>
+}
+@if (Model.Account is { Rental: false, Store: false, Orders: false })
+{
+    <div class="alert alert-warning">@Model.Account.Name doesn't have a package this shop can use, such as Store or Rental. Add one in <a href="https://my.conciar.com" target="_blank" rel="noopener">my.conciar.com</a>, then choose "Sync now".</div>
+}
+@if (Model.Account != null && Model.Account.Currency != Model.ShopCurrency)
+{
+    <div class="alert alert-danger">@Model.Account.Name works in @Model.Account.Currency, but the primary store currency here is @Model.ShopCurrency. They have to be the same.</div>
+}
+
+<div class="card card-default">
+    <div class="card-header"><h3 class="card-title">Connection</h3></div>
+    <div class="card-body">
+        @if (Model.Account == null)
+        {
+            <p>Connect this shop to your business in Conciar. What you sell and rent out there can be sold and rented here, with one stock and one calendar. Orders and bookings made here are in Conciar too.</p>
+            <form asp-area="Admin" asp-controller="Conciar" asp-action="Connect" method="post">
+                <button type="submit" class="btn btn-primary" id="conciar-connect">Connect to Conciar</button>
+            </form>
+        }
+        else
+        {
+            <p>Connected to <strong>@Model.Account.Name</strong> by @Model.Account.ConnectedBy. Times are in @Model.Account.Timezone.</p>
+            <div class="d-flex" style="gap: 8px">
+                <form asp-area="Admin" asp-controller="Conciar" asp-action="Sync" method="post">
+                    <button type="submit" class="btn btn-primary" id="conciar-sync">Sync now</button>
+                </form>
+                @if (Model.Problem == "reconnect")
+                {
+                    <form asp-area="Admin" asp-controller="Conciar" asp-action="Connect" method="post">
+                        <button type="submit" class="btn btn-primary">Connect again</button>
+                    </form>
+                }
+                <form asp-area="Admin" asp-controller="Conciar" asp-action="Disconnect" method="post" onsubmit="return confirm('Linked rentals can\'t be booked here until you connect again. Disconnect?')">
+                    <button type="submit" class="btn btn-default" id="conciar-disconnect">Disconnect</button>
+                </form>
+            </div>
+        }
+    </div>
+</div>
+
+@if (Model.Waiting.Count > 0)
+{
+    <div class="card card-default">
+        <div class="card-header"><h3 class="card-title">Orders Conciar doesn't know yet</h3></div>
+        <div class="card-body">
+            <p>They are tried again by themselves. "Sync now" tries at once.</p>
+            <table class="table table-bordered">
+                @foreach (var order in Model.Waiting)
+                {
+                    <tr><td><a asp-area="Admin" asp-controller="Order" asp-action="Edit" asp-route-id="@order.OrderId">Order @order.OrderId</a></td><td>@order.Error</td></tr>
+                }
+            </table>
+        </div>
+    </div>
+}
+
+<form asp-area="Admin" asp-controller="Conciar" asp-action="Configure" method="post">
+    <div class="card card-default">
+        <div class="card-header"><h3 class="card-title">Settings</h3></div>
+        <div class="card-body">
+@if (Model.Account == null || Model.Account.Store || Model.Account.Orders)
+{
+            <h5>Products you sell</h5>
+            <div class="form-group row">
+                <div class="col-md-3"><nop-label asp-for="Owner" /></div>
+                <div class="col-md-9"><nop-select asp-for="Owner" asp-items="Model.Owners" /></div>
+            </div>
+            <div class="form-group row">
+                <div class="col-md-3"><nop-label asp-for="CategoryId" /></div>
+                <div class="col-md-9"><nop-select asp-for="CategoryId" asp-items="Model.Categories" /></div>
+            </div>
+            <div class="form-group row">
+                <div class="col-md-3"><nop-label asp-for="SendOrders" /></div>
+                <div class="col-md-9"><nop-editor asp-for="SendOrders" /></div>
+            </div>
+            <div class="form-group row">
+                <div class="col-md-3"><nop-label asp-for="Vouchers" /></div>
+                <div class="col-md-9"><nop-editor asp-for="Vouchers" /></div>
+            </div>
+            @if (Model.Vouchers && Model.IgnoresDiscounts)
+            {
+                <div class="alert alert-warning">Discounts are switched off in this shop (Configuration → Settings → Catalog settings → Performance → Ignore discounts), so coupons do nothing. Gift cards work.</div>
+            }
+            @if (Model.Account != null)
+            {
+            <div class="form-group row">
+                <div class="col-md-3"><nop-label asp-for="SalesChannelId" /></div>
+                <div class="col-md-9"><nop-select asp-for="SalesChannelId" asp-items="Model.SalesChannels" /></div>
+            </div>
+            <div class="form-group row">
+                <div class="col-md-3"><nop-label asp-for="ShippingMethodId" /></div>
+                <div class="col-md-9"><nop-select asp-for="ShippingMethodId" asp-items="Model.ShippingMethods" /></div>
+            </div>
+            }
+}
+else
+{
+            <input type="hidden" asp-for="Owner" /><input type="hidden" asp-for="CategoryId" /><input type="hidden" asp-for="SendOrders" /><input type="hidden" asp-for="Vouchers" />
+            <input type="hidden" asp-for="SalesChannelId" /><input type="hidden" asp-for="ShippingMethodId" />
+}
+            <h5>Rentals</h5>
+            <div class="form-group row">
+                <div class="col-md-3"><nop-label asp-for="PickupTime" /></div>
+                <div class="col-md-9"><nop-editor asp-for="PickupTime" /><span asp-validation-for="PickupTime"></span></div>
+            </div>
+            <div class="form-group row">
+                <div class="col-md-3"><nop-label asp-for="ReturnTime" /></div>
+                <div class="col-md-9"><nop-editor asp-for="ReturnTime" /><span asp-validation-for="ReturnTime"></span></div>
+            </div>
+            <h5>Products made here from Conciar</h5>
+            <div class="form-group row">
+                <div class="col-md-3"><nop-label asp-for="TaxCategoryId" /></div>
+                <div class="col-md-9"><nop-select asp-for="TaxCategoryId" asp-items="Model.TaxCategories" /></div>
+            </div>
+            <div class="form-group row">
+                <div class="col-md-3"><nop-label asp-for="Publish" /></div>
+                <div class="col-md-9"><nop-editor asp-for="Publish" /></div>
+            </div>
+            <button type="submit" class="btn btn-primary" id="conciar-save">@T("Admin.Common.Save")</button>
+        </div>
+    </div>
+</form>
+
+@if (Model.Account is { Store: true } or { Orders: true })
+{
+    <div class="card card-default">
+        <div class="card-header"><h3 class="card-title">Products and orders</h3></div>
+        <div class="card-body">
+            <p>
+                @Model.Linked.Products product(s) linked, @Model.Linked.Orders order(s) in Conciar.
+                @if (Model.Goods.Busy) { <text>Products are being synced; the rest follows in the next minutes.</text> }
+                else if (Model.Goods.DoneAtUtc != null) { <text>Products last synced @Model.Goods.DoneAtUtc.Value.ToString("yyyy-MM-dd HH:mm") UTC. This happens every hour, stock and orders every five minutes.</text> }
+            </p>
+            @if (Model.Goods.Problems.Count > 0)
+            {
+                <div class="alert alert-warning"><ul class="mb-0">@foreach (var problem in Model.Goods.Problems) { <li>@problem</li> }</ul></div>
+            }
+        </div>
+    </div>
+}
+
+@if (Model.Account is { Rental: true })
+{
+    <div class="card card-default">
+        <div class="card-header"><h3 class="card-title">Rental products</h3></div>
+        <div class="card-body">
+            @if (Model.Catalogue == null)
+            {
+                <p>Nothing synced yet. Check the settings, then choose "Sync now".</p>
+            }
+            else
+            {
+                <p>Last synced @Model.Catalogue.AtUtc.ToString("yyyy-MM-dd HH:mm") UTC. This happens every hour.</p>
+                @if (Model.Catalogue.Problems.Count > 0)
+                {
+                    <div class="alert alert-warning"><ul class="mb-0">@foreach (var problem in Model.Catalogue.Problems) { <li>@problem</li> }</ul></div>
+                }
+            }
+            @if (Model.Products.Count > 0)
+            {
+                <table class="table table-bordered table-hover">
+                    <thead><tr><th>Product</th><th>State</th></tr></thead>
+                    <tbody>
+                    @foreach (var row in Model.Products)
+                    {
+                        <tr>
+                            <td>@if (row.Deleted) { @row.Name } else { <a asp-area="Admin" asp-controller="Product" asp-action="Edit" asp-route-id="@row.ProductId">@row.Name</a> }</td>
+                            <td>
+                                @if (row.Deleted)
+                                {
+                                    <form asp-area="Admin" asp-controller="Conciar" asp-action="MakeAgain" asp-route-id="@row.LinkId" method="post">Deleted here <button type="submit" class="btn btn-xs btn-default">Make it again</button></form>
+                                }
+                                else
+                                {
+                                    @(!row.Offered ? "Not offered online in Conciar" : row.Published ? "For rent" : "Not published")
+                                }
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+}

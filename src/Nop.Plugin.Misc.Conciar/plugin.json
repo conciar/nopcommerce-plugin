@@ -1,0 +1,11 @@
+{
+  "Group": "Misc",
+  "FriendlyName": "Conciar",
+  "SystemName": "Misc.Conciar",
+  "Version": "1.0.0",
+  "SupportedVersions": [ "5.00" ],
+  "Author": "Conciar",
+  "DisplayOrder": 1,
+  "FileName": "Nop.Plugin.Misc.Conciar.dll",
+  "Description": "Sell and rent out in your shop what you have in Conciar: products, stock, orders, coupons and gift cards, and rentals with the same prices and calendar."
+}

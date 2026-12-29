@@ -1,0 +1,110 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The zip in a real nopCommerce: the oldest version the plugin says it supports, and the newest.
+  test:
+    name: nopCommerce ${{ matrix.shop.nop }}, ${{ matrix.shop.database }}, ${{ matrix.test }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [rentals, goods, money]
+        shop:
+          - { nop: 5.00.0, database: postgres }
+          - { nop: 5.00.2, database: sqlserver }
+          - { nop: 5.00.2, database: mysql }
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: scripts/build.sh v0.0.0
+
+      - name: Install it and use it
+        run: tests/smoke.sh "${{ matrix.shop.nop }}" "${{ matrix.shop.database }}" "${{ matrix.test }}"
+
+  # The one check that main and develop require. New work reaches main through develop; only a
+  # hotfix/... branch goes there directly.
+  ready:
+    name: Ready to merge
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Tests passed
+        env:
+          RESULT: ${{ needs.test.result }}
+        run: test "$RESULT" = success
+
+      - name: Into main only from develop or hotfix/...
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        env:
+          HEAD: ${{ github.head_ref }}
+          FROM: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$FROM" = "$GITHUB_REPOSITORY" ] && [[ "$HEAD" = develop || "$HEAD" = hotfix/* ]]; then
+            exit 0
+          fi
+          echo "::error::Open this pull request against develop. Only develop and hotfix/... go into main."
+          exit 1
+
+  # Pushed to main and the tests pass → the next version (scripts/next-version.sh): a tag and a
+  # GitHub release with Misc.Conciar.zip. The newest one is always at
+  # https://github.com/conciar/nopcommerce-plugin/releases/latest/download/Misc.Conciar.zip
+  # A commit message with [skip release] is tested only; it goes out with the next release.
+  release:
+    needs: ready
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip release]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the version tag and create the release
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # all commits and tags, to work out the next version
+
+      - name: Build the next version
+        id: version
+        run: |
+          tag="$(scripts/next-version.sh "$GITHUB_SHA")"
+          scripts/build.sh "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Version: $tag" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          previous="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || true)"
+          {
+            echo "## Changes"
+            echo
+            git log --no-merges --format='- %s (%h)' "${previous:+$previous..}$GITHUB_SHA"
+          } > notes.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+          gh release create "$TAG" dist/Misc.Conciar.zip --title "$TAG" --notes-file notes.md --verify-tag \
+            || { git push origin ":refs/tags/$TAG"; exit 1; }
+

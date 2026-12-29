@@ -1,0 +1,76 @@
+@model RentalViewComponent.Model
+<div class="conciar-rental" id="conciar-rental-@Model.ProductId">
+    <p class="conciar-rental-status" role="status" aria-live="polite" hidden></p>
+    <p class="conciar-rental-info">@Model.Times @Model.Deposit</p>
+</div>
+<style>
+    .conciar-rental { margin: 0 0 20px; line-height: 1.6; }
+    .conciar-rental-status { font-weight: bold; }
+    .conciar-rental-status.is-free { color: #2a7d2e; }
+    .conciar-rental-status.is-taken { color: #c02a1d; }
+</style>
+<script asp-location="Footer">
+    $(function () {
+        var id = @Model.ProductId, overnight = @(Model.Overnight ? "true" : "false");
+        var base = '@Url.Content("~/")conciar/';
+        var $start = $('#rental_start_date_' + id), $end = $('#rental_end_date_' + id), $status = $('#conciar-rental-' + id + ' .conciar-rental-status');
+        if (!$start.length || !$end.length || !$.datepicker) return;
+
+        // Free per day, by month. A month that could not be loaded stays open: the cart checks again.
+        var free = {}, months = {}, asked = 0;
+        function iso(date) { return $.datepicker.formatDate('yy-mm-dd', date); }
+        function load(year, month) {
+            var key = year + '-' + ('0' + month).slice(-2);
+            if (!months[key]) {
+                months[key] = $.getJSON(base + 'month/' + id + '/' + key).done(function (days) {
+                    $.extend(free, days);
+                    $start.add($end).each(function () { if ($.datepicker._lastInput === this && $.datepicker._datepickerShowing) $(this).datepicker('refresh'); });
+                });
+            }
+        }
+        function taken(date) { return free[iso(date)] === 0; }
+        function next(date) { return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1); }
+
+        // A start day must be free; a return day needs every day before it free too.
+        function canStart(date) { return [!taken(date), '']; }
+        function canEnd(date) {
+            var day = $start.datepicker('getDate');
+            if (!day) return [!taken(date), ''];
+            if (date < day || (overnight && +date === +day)) return [false, ''];
+            for (var i = 0; day < date && i < 400; day = next(day), i++) if (taken(day)) return [false, ''];
+            return [overnight || !taken(date), ''];
+        }
+
+        function show() {
+            var start = $start.datepicker('getDate'), end = $end.datepicker('getDate'), mine = ++asked;
+            if (!start || !end) return $status.prop('hidden', true);
+            $.getJSON(base + 'period/' + id + '/' + iso(start) + '/' + iso(end)).done(function (answer) {
+                if (mine === asked) $status.text(answer.text).toggleClass('is-free', answer.ok).toggleClass('is-taken', !answer.ok).prop('hidden', false);
+            }).fail(function () { if (mine === asked) $status.prop('hidden', true); });
+        }
+
+        $.each([[$start, canStart], [$end, canEnd]], function (_, pair) {
+            var $input = pair[0], before = $input.datepicker('option', 'onSelect');
+            $input.datepicker('option', {
+                minDate: 0,
+                beforeShowDay: pair[1],
+                beforeShow: function () {
+                    // Open on the month of the start day: in the months before it, no return day can be chosen.
+                    var d = $input.datepicker('getDate') || $start.datepicker('getDate') || new Date();
+                    load(d.getFullYear(), d.getMonth() + 1);
+                    return { defaultDate: d };
+                },
+                onChangeMonthYear: load,
+                onSelect: function () {
+                    var start = $start.datepicker('getDate'), end = $end.datepicker('getDate');
+                    if (start && end && end < start) $end.datepicker('setDate', null);
+                    if (before) before.apply(this, arguments);
+                    show();
+                }
+            });
+        });
+        var now = new Date();
+        load(now.getFullYear(), now.getMonth() + 1);
+        show();
+    });
+</script>

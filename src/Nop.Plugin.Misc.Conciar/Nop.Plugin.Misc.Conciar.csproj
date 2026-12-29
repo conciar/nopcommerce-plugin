@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Compiled against the files of a real nopCommerce, not its source: $(NopPath) is a folder with
+    Nop.Web.dll in it. scripts/build.sh takes it from nopCommerce's own Docker image.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Copyright>Copyright © Conciar</Copyright>
+    <Company>Conciar</Company>
+    <Authors>Conciar</Authors>
+    <RepositoryUrl>https://github.com/conciar/nopcommerce-plugin</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="$(NopPath)/Nop.*.dll;$(NopPath)/FluentMigrator*.dll;$(NopPath)/linq2db*.dll" Private="false" />
+    <None Remove="logo.png;plugin.json;Views/*.cshtml" />
+    <Content Include="logo.png;plugin.json;Views/*.cshtml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
