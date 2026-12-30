@@ -1,3 +1,5 @@
+![Conciar for nopCommerce](.github/banner.jpg)
+
 # Conciar for nopCommerce
 
 Sell and rent out in a nopCommerce shop what you have in [Conciar](https://conciar.com): one stock, one calendar, and every order in one place.
